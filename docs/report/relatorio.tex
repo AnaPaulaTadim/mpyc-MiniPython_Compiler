@@ -1,0 +1,336 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{multicol}
+\usepackage{enumitem}
+
+%ADICIONAIS
+\usepackage{tabularx}
+\usepackage{titlesec}
+\usepackage{microtype}
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+\titlespacing*{\subsection}{0pt}{9pt}{4pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlength{\tabcolsep}{3pt}
+\newcommand{\opt}[1]{\texttt{-{}-#1}}
+
+\geometry{a4paper, left=3cm, right=2cm, top=3cm, bottom=2cm}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+backgroundcolor=\color{backcolour},
+commentstyle=\color{codegreen},
+keywordstyle=\color{magenta},
+numberstyle=\tiny\color{codegray},
+stringstyle=\color{codepurple},
+basicstyle=\ttfamily\scriptsize,
+breakatwhitespace=false,
+breaklines=true,
+captionpos=b,
+keepspaces=true,
+numbers=none,
+showspaces=false,
+showstringspaces=false,
+showtabs=false,
+tabsize=2
+}
+\lstset{style=mystyle}
+
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{1em}
+\setlist{nosep,leftmargin=*}
+\setcounter{tocdepth}{1}
+\renewcommand{\arraystretch}{1.1}
+\newcommand{\pend}[1]{{\color{red}\textbf{[#1]}}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{\vspace{-1.5cm}Relatório de Projeto: Compilador MiniPython}
+\author{Ana Paula dos Santos Tadim (23.2.4115) \\ Otávio Alves Gomes (23.2.4005) \and
+BCC328 -- Construção de Compiladores I -- DECOM/UFOP}
+\date{\today}
+
+\begin{document}
+\shorthandoff{"}
+\maketitle
+\vspace{-0.8cm}
+\tableofcontents
+
+% === INTRODUÇÃO ===
+\section{Introdução}
+MiniPython é um subconjunto didático de Python~3 com tipagem estática forte,
+indentação como delimitador de blocos, anotações de tipo, listas, funções de
+primeira ordem, lambda e classes com herança simples. Este trabalho cobre o
+\textit{front-end}: a análise léxica e a sintática, esta por três técnicas
+(descendente recursivo, PEG e LALR) que produzem a mesma árvore sintática
+abstrata (AST). A análise semântica e a geração de código ficam para o
+próximo trabalho.
+
+O executável \texttt{mpyc} expõe as fases pelas opções \opt{lex},
+\opt{parse-rd} (padrão), \opt{parse-peg} e \opt{parse-lalr}. Os erros saem em
+\texttt{stderr} no formato \texttt{arquivo:linha:coluna: error: mensagem}, e a
+AST é impressa com \texttt{drawTree}. Código-fonte:
+\url{https://github.com/otavio-alv/mpyc-MiniPython_Compiler}.
+
+% === METODOLOGIA ===
+\section{Metodologia}
+O desenvolvimento seguiu a ordem natural das fases: (i) especificar os tokens e o tratamento de indentação; (ii) propor uma GLC não ambígua; (iii) derivar dela, sucessivamente, os três analisadores; (iv) validar tudo contra programas válidos e inválidos. A GLC é a fonte única de verdade: o parser descendente recursivo, a PEG e a gramática do Happy são adaptações dela, de modo que reconhecem a mesma linguagem e constroem a mesma AST.
+
+\subsection{Gramática livre de contexto}
+Os terminais são os tokens do léxico; \texttt{INDENT} e \texttt{DEDENT} fazem o papel de chaves. Os operadores são estratificados por precedência (do que liga menos ao que liga mais), o que elimina a ambiguidade. \texttt{Conv} é uma das palavras \texttt{int}, \texttt{float}, \texttt{str}, \texttt{bool} usada como função de conversão; \texttt{list} é um identificador comum, reconhecido como tipo apenas em anotações.
+
+\begin{multicols}{2}
+\begin{lstlisting}
+Programa ::= Itens EOF
+Itens    ::= Item Itens | eps
+Item     ::= DefClasse | Comando
+Bloco    ::= NEWLINE INDENT Cmds DEDENT
+Cmds     ::= Comando | Comando Cmds
+Comando  ::= CmdSimples NEWLINE
+           | CmdComposto | DefFun
+CmdSimples ::= pass | break | continue
+   | return | return Expr
+   | id : Tipo = Expr
+   | Alvo = Expr | Alvo OpAtr Expr
+   | Expr
+Alvo ::= id | Posfixo [ Expr ]
+       | Posfixo . id
+CmdComposto ::=
+   if Expr : Bloco Elifs Else
+ | while Expr : Bloco
+ | for id in Expr : Bloco
+Elifs ::= elif Expr : Bloco Elifs | eps
+Else  ::= else : Bloco | eps
+DefFun ::= def id ( Params ) Retorno
+           : Bloco
+Params ::= ListaParam | eps
+ListaParam ::= Param | ListaParam , Param
+Param ::= id | id : Tipo
+Retorno ::= -> Tipo | eps
+DefClasse ::= class id Heranca : NEWLINE
+   INDENT Campos Metodos DEDENT
+Heranca ::= ( id ) | eps
+Campo  ::= id : Tipo NEWLINE
+Metodo ::= def id ( self ParamsM )
+           Retorno : Bloco
+ParamsM ::= , ListaParam | eps
+Tipo ::= int | float | bool | str | None
+  | id | list [ Tipo ]
+  | ( ListaTipoOpt ) -> Tipo
+Expr ::= lambda ParamsL : Expr | Cond
+Cond ::= Disj if Disj else Expr | Disj
+Disj ::= Disj or Conj | Conj
+Conj ::= Conj and Neg | Neg
+Neg  ::= not Neg | Comp
+Comp ::= Soma OpRel Soma | Soma
+Soma ::= Soma (+|-) Termo | Termo
+Termo ::= Termo (*|/|//|%) Pot | Pot
+Pot  ::= Unario ** Pot | Unario
+Unario ::= - Unario | Posfixo
+Posfixo ::= Posfixo ( Args )
+  | Posfixo [ Expr ] | Posfixo . id
+  | Conv ( Args ) | Primario
+Primario ::= nint | nfloat | nstr
+  | True | False | None | id | self
+  | ( Expr ) | [ Args ]
+\end{lstlisting}
+\end{multicols}
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}clll@{}}
+\toprule
+Nível & Construção & Operadores & Associatividade \\
+\midrule
+1--2 & \texttt{lambda}; condicional & \texttt{lambda}; \texttt{e1 if c else e2} & --; direita \\
+3--5 & lógicos & \texttt{or} $<$ \texttt{and} $<$ \texttt{not} & esquerda; esquerda; prefixo \\
+6 & comparação & \texttt{== != < <= > >=} & não associativa \\
+7--8 & aritméticos & \texttt{+ -} $<$ \texttt{* / // \%} & esquerda \\
+9--10 & potência; unário & \texttt{**}; \texttt{-} & direita; prefixo \\
+11 & posfixos & \texttt{f(...)}, \texttt{x[...]}, \texttt{x.campo} & esquerda \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Da GLC aos três analisadores}
+A tabela resume como cada técnica trata os pontos críticos da GLC. A PEG foi derivada diretamente das regras acima (uma regra por não-terminal, na mesma ordem de precedência); o Happy usa a gramática sem estratificar as expressões.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm} Y Y Y@{}}
+\toprule
+Ponto da GLC & Descendente recursivo & PEG & LALR (Happy) \\
+\midrule
+Recursão à esquerda & \texttt{makeExprParser} (\texttt{InfixL}) & repetição \texttt{*} e \textit{fold} à esquerda (\texttt{mkChain}) & usada diretamente (\texttt{Stmts}, \texttt{Elifs}, listas) \\
+Precedência & níveis da tabela de operadores & uma regra por nível & \texttt{\%left}, \texttt{\%right}, \texttt{\%nonassoc} \\
+Comparação não associativa & \texttt{InfixN} & \texttt{comp <- soma compTail?} & \texttt{\%nonassoc} \\
+\texttt{**} à direita & \texttt{InfixR} & \texttt{potTail} recursivo & \texttt{\%right} \\
+\texttt{elif}/\texttt{else} & \texttt{many elifP}, \texttt{optional elseP} & \texttt{elifClause*}, \texttt{elseClause?} (escolha ordenada) & \texttt{Elifs} e \texttt{ElseOpt}; sem \textit{dangling else}, pois \texttt{INDENT}/\texttt{DEDENT} delimitam os blocos \\
+Posfixos & \texttt{postfixRest} recursivo & \texttt{suffix*} e \textit{fold} & \texttt{Expr '(' Args ')'}, \texttt{Expr '[' Expr ']'}, \texttt{Expr '.' IDENT} com \texttt{\%left} de maior precedência \\
+Blocos & \texttt{tok TkIndent}/\texttt{TkDedent} & \texttt{"INDENT "}/\texttt{"DEDENT "} & tokens \texttt{INDENT}/\texttt{DEDENT} \\
+Erros & diagnóstico por padrões de tokens & posição mais à direita & \texttt{\%error} e diagnóstico por padrões de tokens \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% === ARQUITETURA ===
+\section{Arquitetura do Compilador}
+O projeto é uma biblioteca Cabal (\texttt{minipython}) mais o executável \texttt{mpyc}. O fluxo é \emph{texto $\rightarrow$ tokens $\rightarrow$ AST $\rightarrow$ árvore ASCII}: os três parsers produzem a mesma AST, de modo que as fases seguintes independem da estratégia de análise. O RD e a PEG consomem a lista de tokens do léxico; o LALR a consome sob demanda, pelo monad do Alex. Em caso de erro léxico ou sintático, \texttt{Main} escreve a mensagem em \texttt{stderr} e encerra com código 1.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.3cm} Y@{}}
+\toprule
+Módulo & Responsabilidade \\
+\midrule
+\texttt{Lexer.x}, \texttt{Token.hs} & tokens, posições, \texttt{INDENT}/\texttt{DEDENT}/\texttt{NEWLINE}, erros léxicos, \texttt{showToken} \\
+\texttt{RDSyntax.hs} & tipos da AST (\texttt{Expr}, \texttt{Stmt}, \texttt{Param}, \texttt{Type}, \texttt{ClassMember}) \\
+\texttt{RDParser.hs} & parser descendente recursivo (Megaparsec) e diagnósticos de erro \\
+\texttt{PEGGrammar.hs}, \texttt{PEGActions.hs}, \texttt{PEGParser.hs} & gramática PEG, ações semânticas e interface com o léxico \\
+\texttt{LALR.y} (módulo \texttt{LALR}) & gramática Happy, ações semânticas, integração com o Alex, validação de contexto e diagnósticos de erro \\
+\texttt{AST.hs} & conversão da AST em \texttt{Tree String} e impressão \\
+\texttt{app/Main.hs} & interface de linha de comando \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Análise léxica}
+O léxico é especificado em Alex com o \emph{wrapper} \texttt{monadUserState}. As regras reconhecem literais (inteiros, \emph{floats} com ponto e/ou expoente, \emph{strings} com aspas simples ou duplas), operadores, pontuação, palavras reservadas e comentários, que são descartados. As palavras reservadas vêm antes de \texttt{@ident}: em empate de tamanho, a primeira regra vence; já \texttt{int} e \texttt{integer} se distinguem pelo maior casamento. A saída de \opt{lex} tem uma linha por token, \texttt{linha:coluna Construtor [valor]}.
+
+A indentação usa o estado de usuário (\texttt{indentStack}, \texttt{lineHasToken}, \texttt{indentCount}, \texttt{pendingTokens}, \texttt{parenLevel}, \texttt{lastNewline}), seguindo o algoritmo da especificação: a pilha começa em \texttt{[0]} e tabulações avançam para o próximo múltiplo de 8. No primeiro token de cada linha, um nível maior que o topo gera \texttt{TkIndent}; um menor gera um \texttt{TkDedent} por nível desempilhado, e é erro se o nível não está na pilha. Como uma ação Alex devolve um único token, os extras ficam em \texttt{pendingTokens}, que \texttt{nextToken} esvazia antes de nova chamada a \texttt{alexMonadScan}. Dentro de \texttt{(} e \texttt{[} abertos (\texttt{parenLevel}), e em linhas em branco ou só com comentário, não há tokens de quebra de linha. \texttt{alexEOF} emite o \texttt{TkNewline} pendente, os \texttt{TkDedent} restantes e \texttt{TkEOF}, sempre em \texttt{0:0}; os \texttt{TkDedent} usam a posição do último \texttt{TkNewline}, como em \texttt{fib.mpy} do enunciado. São reportados, com linha e coluna: caractere inválido, \emph{float} malformado (\texttt{3.}), \emph{string} não terminada e indentação inconsistente.
+
+\subsection{Análise sintática}
+\textbf{Descendente recursivo.} Implementado com Megaparsec sobre \texttt{[Token]} (\texttt{Parsec Void [Token]}), com primitivas \texttt{tok} e \texttt{satisfyToken}. Cada não-terminal é uma função (\texttt{comandoP}, \texttt{ifP}, \texttt{whileP}, \texttt{forP}, \texttt{functionP}, \texttt{classeP}, \texttt{metodoP}, \texttt{typeP}, \texttt{exprP} etc.). Blocos são \texttt{blocoP = NEWLINE INDENT cmdsP DEDENT}. Comandos simples tentam, em ordem e com \texttt{try}, atribuição anotada, aumentada, simples e expressão. As expressões usam \texttt{makeExprParser} com a tabela de operadores sobre \texttt{postfixP}, que encadeia chamadas, índices e campos (\texttt{obj.m(x)[i].c}); \texttt{lambda} e a condicional ficam em \texttt{exprP}. Uma classe lê campos tipados e depois métodos, cujo primeiro parâmetro é \texttt{self}.
+
+\textbf{PEG.} Implementada com \texttt{typed-peg} ($\ge$ 0.6) pelo \emph{quasi-quoter} \texttt{pegGrammar}. Como o fluxo de entrada é \texttt{String}, \texttt{renderTokens} converte os tokens em texto, cada um seguido de um espaço (\texttt{"if "}, \texttt{"NEWLINE "}, \texttt{"ID "}, \texttt{"INT "}); o espaço final impede que o literal \texttt{"in "} case com o prefixo de \texttt{"int "}. Uma tabela \texttt{TokTable} associa o deslocamento de cada token à sua posição e valor, e a captura \texttt{p:@} dá acesso a ela nas ações semânticas. Cada ação chama uma função de \texttt{PEGActions} que constrói os mesmos nós e as mesmas posições do RD. Em caso de falha, a posição reportada é a mais à direita alcançada (\texttt{errOffset}). Trecho da gramática:
+\begin{lstlisting}
+%name pegProgram   %stream String   %param tbl :: TokTable   %start program
+program :: [StmtT] <- ss:item* !. { ss }
+block   :: [StmtT] <- "NEWLINE " "INDENT " cs:command+ "DEDENT "
+ifStmt  :: StmtT   <- p:@ "if " c:expr ": " b:block es:elifClause* e:elseClause? { mkIf tbl p c b es e }
+disj    :: ExprT   <- c:conj ts:disjTail* { mkChain tbl c ts }  -- soma, termo: analogos
+pot     :: ExprT   <- u:unario r:potTail? { mkBinOpt tbl u r }   
+postfix :: ExprT   <- a:primary ss:suffix* { mkPostfix a ss }
+\end{lstlisting}
+
+\textbf{LALR (Happy).} A gramática está em \texttt{LALR.y} (módulo \texttt{LALR}, que exporta \texttt{parser}, \texttt{parseMiniPython} e \texttt{parseMiniPythonFile}), declarado no \texttt{.cabal} com \texttt{build-tool-depends: happy:happy}. Ao contrário do RD e da PEG, o parser é integrado \emph{monadicamente} ao Alex: as diretivas \texttt{\%monad \{ Alex \}} e \texttt{\%lexer \{ lexer \}\{ Token \_ TkEOF \}} fazem o Happy pedir cada token ao léxico por \texttt{nextToken}, que esvazia antes a fila de \texttt{INDENT}/\texttt{DEDENT} pendentes. O tipo de token é o próprio \texttt{Token} (\texttt{\%tokentype}); cada terminal da seção \texttt{\%token} é um padrão que preserva posição e valor (por exemplo \texttt{IDENT \{ Token \_ (TkIdent \_) \}}), usados nas ações por acessores como \texttt{getPos} e \texttt{getIdent}.
+
+Seguindo o enunciado, as expressões \textbf{não} são estratificadas: há um único não-terminal \texttt{Expr} com uma produção por operador, e a ambiguidade é eliminada pelas declarações de precedência (da menor para a maior, como no Happy):
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+Declaração & Terminais & Justificativa \\
+\midrule
+\texttt{\%right} & \texttt{'if' 'else'} & menor precedência: a condicional associa à direita e o \texttt{else} captura a expressão mais longa \\
+\texttt{\%left} & \texttt{'or'}; \texttt{'and'} & operadores lógicos associativos à esquerda, \texttt{and} mais forte \\
+\texttt{\%right} & \texttt{'not'} & prefixo, mais fraco que as comparações (\texttt{not a == b} é \texttt{not (a == b)}) \\
+\texttt{\%nonassoc} & \texttt{== != < <= > >=} & comparações não encadeiam: \texttt{a < b < c} é rejeitado \\
+\texttt{\%left} & \texttt{'+' '-'}; \texttt{'*' '/' '//' '\%'} & aritmética associativa à esquerda, multiplicativos mais fortes \\
+\texttt{\%right} & \texttt{'**'} & potência associativa à direita \\
+\texttt{\%left} & \texttt{UMINUS} & pseudo-token usado por \texttt{\%prec} nos unários \texttt{-} e \texttt{+}; liga mais que \texttt{**}, logo \texttt{-x ** 2} é \texttt{(-x) ** 2}, como na GLC \\
+\texttt{\%left} & \texttt{'.' '[' '('} & posfixos de maior precedência, encadeados à esquerda \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Conflitos shift/reduce.} Cada operador binário gera um conflito \texttt{Expr op Expr . op'}, que o Happy resolve comparando a precedência da regra (a do último terminal) com a do \emph{lookahead}: reduz se a regra liga mais, ou se igual e \texttt{\%left}; desloca se o \emph{lookahead} liga mais, ou se igual e \texttt{\%right}; erro se \texttt{\%nonassoc}. As decisões não triviais são:
+\begin{itemize}
+\item \textbf{Condicional} (\texttt{Expr 'if' Expr 'else' Expr}): \texttt{\%right 'if' 'else'}, de menor precedência, estende o ramo \texttt{else} à direita e faz os operadores aninhados reduzirem antes da condicional.
+\item \textbf{Unários} (\texttt{'-' Expr \%prec UMINUS}): sem \texttt{\%prec}, a regra herdaria a precedência do \texttt{'-'} binário; \texttt{UMINUS} dá o mesmo resultado do RD e da PEG.
+\item \textbf{\texttt{lambda}} (\texttt{'lambda' ParamsLambda ':' Expr}): o último terminal é \texttt{':'}, sem precedência; o conflito é resolvido pelo \emph{shift} padrão do Happy, e o corpo se estende o máximo possível, como na GLC.
+\item \textbf{\texttt{elif}/\texttt{else}}: sem \textit{dangling else}, pois o corpo é um \texttt{Block : INDENT Stmts DEDENT}; \texttt{Elifs} (recursivo à esquerda, possivelmente vazio) e \texttt{ElseOpt} só são alcançados após o \texttt{DEDENT}.
+\item \textbf{Posfixos}: chamada, índice e campo são produções de \texttt{Expr}, resolvidas pela precedência de \texttt{'.' '[' '('}.
+\end{itemize}
+
+\subsection{Árvore de sintaxe abstrata}
+A AST (\texttt{RDSyntax.hs}) é compartilhada pelos parsers e carrega \texttt{Position} (linha e coluna) em cada nó. \texttt{Expr} tem literais, variável, \texttt{EBinOp}, \texttt{EUnaryOp}, \texttt{EConditional}, \texttt{ELambda}, \texttt{ECall}, \texttt{EIndex}, \texttt{EAttribute} e \texttt{EList}; \texttt{Stmt} tem atribuições (simples, anotada, aumentada), \texttt{SExpr}, \texttt{SPass}/\texttt{SBreak}/\texttt{SContinue}/\texttt{SReturn}, \texttt{SIf} (com lista de \texttt{elif} e \texttt{else} opcional), \texttt{SWhile}, \texttt{SFor}, \texttt{SFunction} e \texttt{SClass}. Um programa é \texttt{[Stmt]}. A impressão é feita por \texttt{toTree} e \texttt{drawTree}, com rótulos montados à mão, \textbf{sem} instâncias \texttt{Show} derivadas. Por exemplo, \texttt{x: int = 1 + 2} gera:
+\begin{center}
+\begin{minipage}{4cm}
+\begin{lstlisting}
+Program
+|
+`- SAssign x
+   |
+   `- EBinOp Add
+      |
+      +- EInt 1
+      |
+      `- EInt 2
+\end{lstlisting}
+\end{minipage}
+\end{center}
+A anotação de tipo não é impressa, como no exemplo do enunciado, mas permanece na AST para a fase semântica.
+
+% === RESULTADOS ===
+\section{Resultados e Discussão}
+
+\subsection{Instruções de Uso}
+Requisitos: GHC 9.10, Cabal, Alex, Happy e as bibliotecas \texttt{megaparsec}, \texttt{parser-combinators}, \texttt{containers}, \texttt{template-haskell} e \texttt{typed-peg}.
+\begin{lstlisting}
+cabal build                                          # compila com -Wall
+cabal run mpyc -- --lex test/valid/t15_fibonacci.mpy
+cabal run mpyc -- --parse-rd test/valid/t14_mdc.mpy  # padrao sem opcao
+cabal run mpyc -- --parse-peg test/valid/t14_mdc.mpy
+cabal run mpyc -- --parse-lalr test/valid/t14_mdc.mpy
+cabal test                                           # executa test/Compare.hs
+\end{lstlisting}
+
+\subsection{Testes}
+Os testes são executados por \texttt{test/Compare.hs} (\texttt{cabal test}), que imprime \texttt{PASS} por caso e um resumo final. Para cada programa \textbf{válido}, o léxico deve aceitá-lo e o RD, a PEG e o LALR devem produzir ASTs idênticas (comparadas por igualdade estrutural). Para cada programa \textbf{léxico inválido}, o léxico e o LALR (que reutiliza o mesmo léxico) devem emitir exatamente o conteúdo do \texttt{.err}. Para cada programa \textbf{sintático inválido}, o RD, a PEG e o LALR devem, cada um, emitir exatamente o \texttt{.err} correspondente em \texttt{stderr}.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.2cm} c Y@{}}
+\toprule
+Conjunto & Qtd. & Cobertura \\
+\midrule
+\texttt{valid/} (\texttt{t01}--\texttt{t20}) & 20 & literais, operadores inteiros/\emph{float}/lógicos, \texttt{if/elif/else}, \texttt{while} com \texttt{break}/\texttt{continue}, \texttt{for} (\texttt{range} e lista), funções, recursão, listas, alta ordem, aninhamento, MDC, Fibonacci, busca binária, palíndromo, conversões, \emph{strings} \\
+\texttt{invalid/lexical} & 5 & indentação inconsistente, \emph{dedent} inválido, \emph{string} não fechada, caractere inválido, \emph{float} malformado \\
+\texttt{invalid/syntax} & 10 & falta de \texttt{:} em \texttt{if} e \texttt{def}, \texttt{return} fora de função, \texttt{break} fora de laço, falta de \texttt{->}, parâmetro duplicado, lista malformada, expressão incompleta, \texttt{elif} sem \texttt{if}, bloco vazio \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Discussão}
+Como \texttt{RDSyntax} deriva \texttt{Eq} e todo nó carrega \texttt{Position}, a comparação do \texttt{Compare.hs} verifica estrutura \emph{e} posições: as três ASTs coincidem nos 20 programas válidos. O RD é a transcrição mais direta da GLC, mas exige \texttt{try} (\textit{backtracking}) para escolher entre formas de comando e delega a precedência ao \texttt{makeExprParser}. A PEG elimina a ambiguidade pela escolha ordenada, ao custo de renderizar tokens como texto e trocar a recursão à esquerda por iteração com \textit{fold}. O Happy tem a menor gramática de expressões (uma regra por operador, precedência declarativa), mas exige entender os conflitos (\texttt{lambda}, condicional, unários). As mensagens de erro coincidem nos três porque compartilham o pré-passe de contexto e o diagnóstico por padrões de tokens; a PEG aponta a posição mais à direita da falha, e o LALR o primeiro token que não prolonga um prefixo viável.
+
+\subsection{Limitações}
+\begin{itemize}
+\item Mensagens de erro são reconhecidas por padrões de tokens, cobrindo as classes de erro dos testes; outros erros recebem mensagens genéricas, sem a produção em análise.
+\item O LALR aceita qualquer \texttt{Expr} como alvo de atribuição (\texttt{a + b = c}); RD e PEG exigem alvo posfixo. A rejeição fica para a análise semântica.
+\item Inteiros são \texttt{Int} (sem precisão arbitrária e sem o separador \texttt{\_}); escapes de \emph{strings} dependem de \texttt{read}.
+\item O pré-passe \texttt{validateContext} está duplicado nos módulos dos três parsers.
+\item Tipos, inferência, interpretação e geração de código não foram implementados.
+\end{itemize}
+
+\subsection{Dificuldades encontradas}
+\begin{itemize}
+\item \textbf{Posição dos \texttt{DEDENT} e fim de arquivo:} resolvida guardando a posição do último \texttt{NEWLINE} e uma fila de tokens pendentes, já que uma ação Alex devolve um só token.
+\item \textbf{Happy com Alex:} o parser precisava receber os \texttt{INDENT}/\texttt{DEDENT} pendentes; usar \texttt{nextToken} como \texttt{\%lexer} resolveu.
+\item \textbf{\texttt{typed-peg} sobre caracteres:} tokens renderizados como texto e tabela de deslocamentos para recuperar posição e valor.
+\item \textbf{Mesma AST nos três parsers:} posições (operador \emph{versus} primeiro token) e nós das conversões precisaram ser alinhados; a comparação por igualdade no \texttt{Compare.hs} expôs as diferenças.
+\item \textbf{Mesmas mensagens de erro:} o \texttt{.err} exige saída idêntica; usamos o pré-passe de contexto e o diagnóstico por padrões de tokens nos três parsers.
+\item \textbf{Conflitos do Happy:} unários, condicional e \texttt{lambda} exigiram \texttt{\%prec} e a ordem das declarações de precedência.
+\end{itemize}
+
+% === CONCLUSÃO ===
+\section{Conclusão}
+O front-end entrega um léxico com tratamento completo de indentação, três parsers equivalentes e uma CLI unificada, validados por uma suíte de 35 programas. Os próximos passos são a verificação e a inferência de tipos, o interpretador e a geração de código.
+
+
+\subsection{Declaração de uso de IA}
+Ferramentas generativas de IA foram utilizadas como apoio em três frentes: (i) elaboração e especificação da gramática livre de contexto (GLC); (ii) auxílio na escrita do código dos analisadores léxico e sintáticos; e (iii) revisão textual, organização e formatação deste relatório. Todo o conteúdo produzido com apoio dessas ferramentas foi revisado e validado pelos autores, que assumem total responsabilidade pelo trabalho entregue. Os modelos utilizados, os \emph{prompts} enviados e as saídas obtidas estão documentados no repositório do projeto, no diretório \texttt{docs/ai}.
+
+
+
+\end{document}
