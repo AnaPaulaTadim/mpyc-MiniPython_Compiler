@@ -98,7 +98,7 @@ calc.mpy:8:15: error: undeclared variable: 'y'
 
 ## Verificação de tipos
 
-O verificador segue o padrão do Capítulo 16 da apostila (TExp, TLine, TWhile e TImp): cada regra formal de tipagem corresponde a uma equação de `tcExp` ou `tcStmt`, as premissas viram chamadas recursivas e os erros são lançados com `throwError`.
+O verificador: cada regra formal de tipagem corresponde a uma equação de `tcExp` ou `tcStmt`, as premissas viram chamadas recursivas e os erros são lançados com `throwError`.
 
 A mônada de verificação combina:
 
