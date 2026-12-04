@@ -140,7 +140,7 @@ Se algum componente falhar, aceitar uma entrada inválida ou produzir uma saída
 ```text
 mpyc-MiniPython_Compiler/
 ├── app/
-│   └── Main.hs                  # CLI: --lex, --parse-*, --check*
+│   └── Main.hs                  # CLI: --lex, --parse-rd, --parse-peg, --parse-lalr, --check*
 │
 ├── src/
 │   ├── AST.hs                   # Conversão da AST para Data.Tree e impressão
@@ -152,21 +152,18 @@ mpyc-MiniPython_Compiler/
 │   │   ├── happy/               # Parser LALR gerado pelo Happy
 │   │   ├── mega-parsec/
 │   │   │   ├── RDParser.hs      # Parser descendente recursivo (Megaparsec)
-│   │   │   └── RDSyntax.hs      # AST compartilhada pelos três parsers
+│   │   │   └── RDSyntax.hs      # AST usada pelo parser descendente recursivo
 │   │   └── peg/                 # Parser PEG (typed-peg)
 │   └── frontend/
 │       └── TypeCheck/
-│           ├── TypeEnv.hs       # Tipos, escopos, assinaturas e formato dos erros
+│           ├── TypeEnv.hs       # Tipos, escopos, assinaturas de funções e formato dos erros
 │           ├── ClassEnv.hs      # Classes, herança, campos, métodos e subtipagem
-│           └── TypeCheck.hs     # Verificador de tipos (tcExp, tcStmt, funções e classes)
+│           └── TypeCheck.hs     # Verificador de tipos: expressões, comandos, funções e classes
 │
 ├── test/
-│   ├── Compare.hs               # Executa e compara lexer, parsers e verificador de tipos
+│   ├── Compare.hs               # Executa e compara lexer, RD, PEG, LALR e verificador de tipos
 │   ├── valid/                   # Programas .mpy válidos
-│   └── invalid/
-│       ├── lexical/             # Erros léxicos e arquivos .err
-│       ├── syntax/              # Erros sintáticos e arquivos .err
-│       └── semantic/            # Erros semânticos e arquivos .err
+│   └── invalid/                 # Programas inválidos e arquivos .err (lexical/, syntax/, semantic/)
 │
 ├── spec/
 │   ├── minipython.md            # Especificação da linguagem MiniPython
@@ -186,7 +183,7 @@ mpyc-MiniPython_Compiler/
 ### Organização
 
 - `app/` contém só o ponto de entrada. A lógica fica em `src/`.
-- `src/` separa o que é comum (`AST`, `Token` e `RDSyntax`) do léxico (`lexer_Alex/`), dos três parsers (`parsers/`) e da análise semântica (`frontend/TypeCheck/`).
+- `src/` separa o que é comum (`AST`, `Token` e `RDSyntax`) do léxico (`lexer_Alex/`), dos três parsers (`parsers/`) e da verificação de tipos (`frontend/TypeCheck/`).
 - Os três parsers geram a mesma AST, então a impressão, o tratamento de erros e o verificador de tipos são compartilhados.
 - `test/` separa programas válidos de inválidos. Os inválidos são divididos em `lexical/`, `syntax/` e `semantic/`; cada `.mpy` tem um `.err` com a saída esperada em `stderr`.
 - `spec/` guarda as especificações de referência, e `docs/` guarda o relatório.
