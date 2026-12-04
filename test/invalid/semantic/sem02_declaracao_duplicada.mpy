@@ -1,0 +1,6 @@
+def main() -> None:
+    x: int = 1
+    x: int = 2
+    print(str(x))
+
+main()

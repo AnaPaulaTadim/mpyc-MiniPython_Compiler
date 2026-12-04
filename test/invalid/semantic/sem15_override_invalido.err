@@ -1,0 +1,2 @@
+sem15_override_invalido.mpy:11:5: error: method 'area' of class 'Quadrado' overrides 'Forma.area' with a different signature: expected '() -> float', got '() -> int'
+sem15_override_invalido.mpy:13:5: error: method 'nome' of class 'Quadrado' overrides 'Forma.nome' with a different signature: expected '() -> str', got '(str) -> str'

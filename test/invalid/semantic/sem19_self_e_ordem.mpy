@@ -1,0 +1,10 @@
+x: int = dobro(2)
+
+def dobro(n: int) -> int:
+    return n * 2
+
+def usa_self() -> int:
+    return self.valor
+
+y: int = dobro(3)
+print(str(x + y))

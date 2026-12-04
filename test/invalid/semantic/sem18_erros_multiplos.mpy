@@ -1,0 +1,15 @@
+def fatorial(n: int) -> int:
+    if n <= 1:
+        return 1
+    return n * fatorial(n - 1.0)
+
+def main() -> None:
+    total: int = 0
+    for i in range(1, 5):
+        total += fatorial(i)
+    total += 0.5
+    print(total)
+    print(str(contador))
+    resultado: bool = fatorial(3)
+
+main()

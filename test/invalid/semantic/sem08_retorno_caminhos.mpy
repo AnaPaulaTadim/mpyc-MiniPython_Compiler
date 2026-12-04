@@ -1,0 +1,16 @@
+def sinal(x: int) -> str:
+    if x > 0:
+        return "positivo"
+    elif x < 0:
+        return "negativo"
+
+def busca(xs: list[int], v: int) -> int:
+    for x in xs:
+        if x == v:
+            return x
+
+def main() -> None:
+    print(sinal(1))
+    print(str(busca([1, 2], 2)))
+
+main()

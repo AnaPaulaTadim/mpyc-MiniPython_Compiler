@@ -1,0 +1,3 @@
+sem14_heranca_invalida.mpy:1:1: error: undefined parent class 'Inexistente' of class 'A'
+sem14_heranca_invalida.mpy:5:1: error: cyclic inheritance involving class 'B'
+sem14_heranca_invalida.mpy:9:1: error: cyclic inheritance involving class 'C'

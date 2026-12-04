@@ -1,0 +1,10 @@
+def main() -> None:
+    a: int = 1
+    b: float = 2.0
+    c: float = a + b
+    d: int = 7 // 2.0
+    e: bool = a and True
+    f: int = "x" - "y"
+    print(str(c))
+
+main()

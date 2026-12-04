@@ -1,0 +1,2 @@
+sem06_argumentos.mpy:5:14: error: function 'soma' expects 2 arguments, got 1
+sem06_argumentos.mpy:6:22: error: argument 2 of function 'soma' has wrong type: expected 'int', got 'str'

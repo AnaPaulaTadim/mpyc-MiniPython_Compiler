@@ -1,0 +1,14 @@
+class Pilha:
+    topo: int
+    def __init__(self) -> None:
+        self.topo = 0
+    def push(self, x: int) -> None:
+        self.topo = self.topo + 1
+
+def main() -> None:
+    p: Pilha = Pilha()
+    p.push("a")
+    p.pop()
+    p.push(1, 2)
+
+main()

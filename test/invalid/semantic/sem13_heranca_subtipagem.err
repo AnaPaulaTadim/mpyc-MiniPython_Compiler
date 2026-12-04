@@ -1,0 +1,1 @@
+sem13_heranca_subtipagem.mpy:20:5: error: type mismatch in declaration of 'd': expected 'Cachorro', got 'Animal'

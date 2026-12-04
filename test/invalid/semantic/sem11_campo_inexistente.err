@@ -1,0 +1,3 @@
+sem11_campo_inexistente.mpy:10:15: error: class 'Ponto' has no field 'z'
+sem11_campo_inexistente.mpy:11:5: error: class 'Ponto' has no field 'w'
+sem11_campo_inexistente.mpy:12:5: error: type mismatch in assignment to field 'x': expected 'int', got 'str'

@@ -1,0 +1,4 @@
+sem05_operadores.mpy:4:18: error: operator '+' requires operands of the same type (int, float or str), got 'int' and 'float'
+sem05_operadores.mpy:5:16: error: operator '//' requires operands of type 'int', got 'int' and 'float'
+sem05_operadores.mpy:6:17: error: operator 'and' requires operands of type 'bool', got 'int' and 'bool'
+sem05_operadores.mpy:7:18: error: operator '-' requires operands of the same type (int or float), got 'str' and 'str'

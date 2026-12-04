@@ -1,0 +1,10 @@
+def main() -> None:
+    x: int = 1
+    if x > 0:
+        x: str = "interno"
+        y: int = 2
+        print(x)
+    print(str(x))
+    print(str(y))
+
+main()

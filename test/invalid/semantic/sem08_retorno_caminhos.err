@@ -1,0 +1,2 @@
+sem08_retorno_caminhos.mpy:1:1: error: function 'sinal' must return a value of type 'str' on all paths
+sem08_retorno_caminhos.mpy:7:1: error: function 'busca' must return a value of type 'int' on all paths

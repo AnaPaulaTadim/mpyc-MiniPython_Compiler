@@ -1,0 +1,5 @@
+def main() -> None:
+    x: int = 10
+    print(str(x + y))
+
+main()

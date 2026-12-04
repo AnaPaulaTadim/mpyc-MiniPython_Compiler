@@ -1,0 +1,14 @@
+class Ponto:
+    x: int
+    y: int
+    def __init__(self, x: int, y: int) -> None:
+        self.x = x
+        self.y = y
+
+def main() -> None:
+    p: Ponto = Ponto(1, 2)
+    print(str(p.z))
+    p.w = 3
+    p.x = "um"
+
+main()

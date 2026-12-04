@@ -1,0 +1,7 @@
+def main() -> None:
+    n: int = 3.5
+    s: str = "abc"
+    s = 10
+    print(s)
+
+main()

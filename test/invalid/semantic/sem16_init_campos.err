@@ -1,0 +1,3 @@
+sem16_init_campos.mpy:4:5: error: field 'saldo' of class 'Conta' is not assigned in '__init__'
+sem16_init_campos.mpy:6:19: error: field 'saldo' used before assignment in '__init__'
+sem16_init_campos.mpy:8:1: error: class 'Ponto' declares fields but has no '__init__' method

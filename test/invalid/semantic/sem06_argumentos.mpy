@@ -1,0 +1,9 @@
+def soma(a: int, b: int) -> int:
+    return a + b
+
+def main() -> None:
+    x: int = soma(1)
+    y: int = soma(1, "dois")
+    print(str(x + y))
+
+main()

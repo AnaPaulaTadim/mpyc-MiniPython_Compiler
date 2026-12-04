@@ -1,0 +1,6 @@
+def main() -> None:
+    n: int = 5
+    for i in n:
+        print(str(i))
+
+main()

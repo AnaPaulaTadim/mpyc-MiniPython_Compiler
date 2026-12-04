@@ -1,0 +1,23 @@
+class Animal:
+    nome: str
+    def __init__(self, nome: str) -> None:
+        self.nome = nome
+    def falar(self) -> str:
+        return "..."
+
+class Cachorro(Animal):
+    def latir(self) -> str:
+        return "Au!"
+
+def apresenta(a: Animal) -> str:
+    return a.nome + ": " + a.falar()
+
+def main() -> None:
+    c: Cachorro = Cachorro("Rex")
+    print(apresenta(c))
+    print(c.latir() + c.falar())
+    a: Animal = Animal("Gato")
+    d: Cachorro = a
+    print(d.nome)
+
+main()

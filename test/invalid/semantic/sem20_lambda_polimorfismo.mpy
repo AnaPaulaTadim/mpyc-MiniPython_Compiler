@@ -1,0 +1,11 @@
+def identidade(x: a) -> a:
+    return x
+
+def aplica(f: (int) -> int, x: int) -> int:
+    return f(x)
+
+n: int = identidade(42)
+s: str = identidade(10)
+r: int = aplica(lambda x: x * 2, 3)
+t: int = aplica(lambda x, y: x + y, 3)
+u: int = aplica(lambda x: x + "a", 3)

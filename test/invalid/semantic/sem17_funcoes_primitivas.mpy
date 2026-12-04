@@ -1,0 +1,12 @@
+def main() -> None:
+    xs: list[int] = [1, 2, 3]
+    n: int = len(10)
+    append(xs, "quatro")
+    i: int = int(True)
+    f: float = float(2.5)
+    s: str = str("texto")
+    print(5)
+    xs.append(4.0)
+    print(str(n + i) + s + str(f))
+
+main()

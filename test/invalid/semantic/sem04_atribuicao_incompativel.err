@@ -1,0 +1,2 @@
+sem04_atribuicao_incompativel.mpy:2:5: error: type mismatch in declaration of 'n': expected 'int', got 'float'
+sem04_atribuicao_incompativel.mpy:4:5: error: type mismatch in assignment to 's': expected 'str', got 'int'

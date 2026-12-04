@@ -1,0 +1,20 @@
+class Forma:
+    def area(self) -> float:
+        return 0.0
+    def nome(self) -> str:
+        return "forma"
+
+class Quadrado(Forma):
+    lado: float
+    def __init__(self, lado: float) -> None:
+        self.lado = lado
+    def area(self) -> int:
+        return 1
+    def nome(self, prefixo: str) -> str:
+        return prefixo + "quadrado"
+
+def main() -> None:
+    q: Quadrado = Quadrado(2.0)
+    print(str(q.area()))
+
+main()

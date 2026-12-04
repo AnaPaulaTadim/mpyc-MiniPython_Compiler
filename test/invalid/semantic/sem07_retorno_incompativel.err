@@ -1,0 +1,2 @@
+sem07_retorno_incompativel.mpy:2:5: error: return type mismatch: expected 'int', got 'str'
+sem07_retorno_incompativel.mpy:5:20: error: operator '/' requires operands of the same type (int or float), got 'float' and 'int'

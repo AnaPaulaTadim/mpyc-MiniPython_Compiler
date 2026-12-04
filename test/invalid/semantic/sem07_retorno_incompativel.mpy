@@ -1,0 +1,11 @@
+def dobro(x: int) -> int:
+    return "dobro"
+
+def media(a: float, b: float) -> float:
+    return (a + b) / 2
+
+def main() -> None:
+    print(str(dobro(2)))
+    print(str(media(1.0, 2.0)))
+
+main()
