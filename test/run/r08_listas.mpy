@@ -1,0 +1,29 @@
+def incrementa(xs: list[int]) -> None:
+    i: int = 0
+    while i < len(xs):
+        xs[i] = xs[i] + 1
+        i += 1
+
+def main() -> None:
+    a: list[int] = [1, 2, 3]
+    b: list[int] = a
+    append(b, 4)
+    a.append(5)
+    b[0] = 100
+    print(str(len(a)))
+    print(str(a[0]) + " " + str(a[4]))
+    incrementa(a)
+    for x in b:
+        print(str(x))
+    m: list[list[int]] = [[1, 2], [3, 4]]
+    linha: list[int] = m[1]
+    linha[0] = 30
+    print(str(m[1][0]))
+    vazia: list[str] = []
+    append(vazia, "x")
+    print(str(len(vazia)))
+    s: str = "haskell"
+    print(s[0] + s[len(s) - 1])
+    print(str(len(s)))
+
+main()

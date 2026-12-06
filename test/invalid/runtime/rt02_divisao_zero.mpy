@@ -1,0 +1,8 @@
+def divide(a: int, b: int) -> int:
+    return a // b
+
+def main() -> None:
+    print(str(divide(10, 2)))
+    print(str(divide(1, 0)))
+
+main()

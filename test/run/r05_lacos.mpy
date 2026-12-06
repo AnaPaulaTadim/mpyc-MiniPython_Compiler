@@ -1,0 +1,31 @@
+def main() -> None:
+    i: int = 0
+    while True:
+        i += 1
+        if i % 2 == 0:
+            continue
+        if i > 7:
+            break
+        print("while " + str(i))
+    for j in range(3):
+        print("range " + str(j))
+    for j in range(2, 5):
+        print("range2 " + str(j))
+    for j in range(10, 0, -3):
+        print("passo " + str(j))
+    nomes: list[str] = ["ana", "bia", "caio", "duda"]
+    for nome in nomes:
+        if nome == "bia":
+            continue
+        if nome == "duda":
+            break
+        print(nome)
+    total: int = 0
+    for a in range(3):
+        for b in range(3):
+            if b > a:
+                break
+            total += 1
+    print(str(total))
+
+main()

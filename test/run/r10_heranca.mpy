@@ -1,0 +1,60 @@
+class Forma:
+    def area(self) -> float:
+        return 0.0
+    def perimetro(self) -> float:
+        return 0.0
+    def descricao(self) -> str:
+        return "area=" + str(self.area()) + " perimetro=" + str(self.perimetro())
+
+class Retangulo(Forma):
+    largura: float
+    altura: float
+    def __init__(self, largura: float, altura: float) -> None:
+        self.largura = largura
+        self.altura = altura
+    def area(self) -> float:
+        return self.largura * self.altura
+    def perimetro(self) -> float:
+        return 2.0 * (self.largura + self.altura)
+
+class Quadrado(Retangulo):
+    def __init__(self, lado: float) -> None:
+        Retangulo.__init__(self, lado, lado)
+
+class Animal:
+    nome: str
+    def __init__(self, nome: str) -> None:
+        self.nome = nome
+    def falar(self) -> str:
+        return "..."
+    def apresenta(self) -> str:
+        return self.nome + " diz " + self.falar()
+
+class Cachorro(Animal):
+    def falar(self) -> str:
+        return "Au!"
+
+class Gato(Animal):
+    vidas: int
+    def __init__(self, nome: str) -> None:
+        Animal.__init__(self, nome)
+        self.vidas = 7
+    def falar(self) -> str:
+        return "Miau"
+
+def imprimir(f: Forma) -> None:
+    print(f.descricao())
+
+def main() -> None:
+    imprimir(Forma())
+    imprimir(Retangulo(3.0, 4.0))
+    imprimir(Quadrado(5.0))
+    bichos: list[Animal] = [Animal("Generico"), Cachorro("Rex"), Gato("Tom")]
+    for b in bichos:
+        print(b.apresenta())
+    g: Gato = Gato("Felix")
+    print(g.nome + " tem " + str(g.vidas) + " vidas")
+    q: Quadrado = Quadrado(2.0)
+    print(str(q.largura) + " x " + str(q.altura))
+
+main()

@@ -1,3 +1,0 @@
-sem10_condicao.mpy:3:8: error: condition of 'if' must have type 'bool', got 'int'
-sem10_condicao.mpy:5:11: error: condition of 'while' must have type 'bool', got 'str'
-sem10_condicao.mpy:7:19: error: condition of conditional expression must have type 'bool', got 'int'

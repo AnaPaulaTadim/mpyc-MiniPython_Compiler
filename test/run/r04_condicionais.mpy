@@ -1,0 +1,23 @@
+def classifica(n: int) -> str:
+    if n > 0:
+        return "positivo"
+    elif n < 0:
+        return "negativo"
+    else:
+        return "zero"
+
+def main() -> None:
+    print(classifica(5))
+    print(classifica(-3))
+    print(classifica(0))
+    n: int = 15
+    if n % 3 == 0 and n % 5 == 0:
+        print("FizzBuzz")
+    elif n % 3 == 0:
+        print("Fizz")
+    if n > 100:
+        print("grande")
+    v: str = "par" if n % 2 == 0 else "impar"
+    print(v)
+
+main()

@@ -1,2 +1,1 @@
-sem19_self_e_ordem.mpy:1:10: error: 'dobro' used before its declaration
-sem19_self_e_ordem.mpy:7:12: error: 'self' used outside a method
+sem19_self_e_ordem.mpy:7:12: error: undeclared variable: 'self'

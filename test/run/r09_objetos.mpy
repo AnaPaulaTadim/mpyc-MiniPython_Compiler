@@ -1,0 +1,47 @@
+class Contador:
+    valor: int
+    def __init__(self, inicial: int) -> None:
+        self.valor = inicial
+    def incrementa(self) -> None:
+        self.valor = self.valor + 1
+    def get(self) -> int:
+        return self.valor
+
+class Pilha:
+    dados: list[int]
+    topo: int
+    def __init__(self) -> None:
+        self.dados = []
+        self.topo = 0
+    def push(self, x: int) -> None:
+        append(self.dados, x)
+        self.topo = self.topo + 1
+    def pop(self) -> int:
+        self.topo = self.topo - 1
+        return self.dados[self.topo]
+    def vazia(self) -> bool:
+        return self.topo == 0
+
+def zera(c: Contador) -> None:
+    c.valor = 0
+
+def main() -> None:
+    c: Contador = Contador(10)
+    c.incrementa()
+    c.incrementa()
+    print(str(c.get()))
+    d: Contador = c
+    d.incrementa()
+    print(str(c.valor))
+    zera(c)
+    print(str(d.get()))
+    c.valor += 5
+    print(str(c.valor))
+    p: Pilha = Pilha()
+    p.push(10)
+    p.push(20)
+    p.push(30)
+    while not p.vazia():
+        print(str(p.pop()))
+
+main()

@@ -1,0 +1,19 @@
+def main() -> None:
+    p: Ponto = Ponto(1, 2)
+    print(str(soma(p.x, p.y)))
+    print(descreve(p))
+
+def soma(a: int, b: int) -> int:
+    return a + b
+
+def descreve(p: Ponto) -> str:
+    return "(" + str(p.x) + ", " + str(p.y) + ")"
+
+class Ponto:
+    x: int
+    y: int
+    def __init__(self, x: int, y: int) -> None:
+        self.x = x
+        self.y = y
+
+main()

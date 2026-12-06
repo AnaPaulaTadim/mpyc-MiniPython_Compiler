@@ -1,0 +1,18 @@
+def efeito(nome: str, valor: bool) -> bool:
+    print("avaliou " + nome)
+    return valor
+
+def main() -> None:
+    r1: bool = efeito("a", False) and efeito("b", True)
+    print(str(r1))
+    r2: bool = efeito("c", True) or efeito("d", False)
+    print(str(r2))
+    r3: bool = efeito("e", True) and efeito("f", False)
+    print(str(r3))
+    x: int = 0
+    if x != 0 and 10 // x > 1:
+        print("nunca")
+    else:
+        print("sem divisao por zero")
+
+main()

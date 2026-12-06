@@ -1,0 +1,5 @@
+def main() -> None:
+    xs: list[int] = []
+    xs[0] = 1
+
+main()

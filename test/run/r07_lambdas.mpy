@@ -1,0 +1,54 @@
+def map(f: (a) -> b, xs: list[a]) -> list[b]:
+    resultado: list[b] = []
+    for x in xs:
+        append(resultado, f(x))
+    return resultado
+
+def filter(p: (a) -> bool, xs: list[a]) -> list[a]:
+    resultado: list[a] = []
+    for x in xs:
+        if p(x):
+            append(resultado, x)
+    return resultado
+
+def fold(f: (b, a) -> b, acc: b, xs: list[a]) -> b:
+    for x in xs:
+        acc = f(acc, x)
+    return acc
+
+def compose(f: (b) -> c, g: (a) -> b) -> (a) -> c:
+    return lambda x: f(g(x))
+
+def multiplica_por(n: int) -> (int) -> int:
+    return lambda x: x * n
+
+def soma_com(base: int) -> (int) -> int:
+    f: (int) -> int = lambda x: x + base
+    base = base + 100
+    return f
+
+nums: list[int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+pares: list[int] = filter(lambda x: x % 2 == 0, nums)
+quadrados: list[int] = map(lambda x: x * x, nums)
+soma: int = fold(lambda acc, x: acc + x, 0, nums)
+produto: int = fold(lambda acc, x: acc * x, 1, nums)
+print(str(soma))
+print(str(produto))
+print(str(len(pares)) + " " + str(quadrados[9]))
+
+dobrar: (int) -> int = multiplica_por(2)
+triplicar: (int) -> int = multiplica_por(3)
+print(str(dobrar(5)))
+print(str(triplicar(5)))
+dobra_e_quadra: (int) -> int = compose(lambda x: x * x, dobrar)
+print(str(dobra_e_quadra(3)))
+print(str(soma_com(5)(1)))
+
+limite: int = 4
+maiores: list[int] = filter(lambda x: x > limite, nums)
+print(str(len(maiores)))
+
+palavras: list[str] = ["banana", "abacaxi", "laranja", "uva", "kiwi"]
+longas: list[str] = filter(lambda s: len(s) > 4, palavras)
+for p in longas:
+    print(p)

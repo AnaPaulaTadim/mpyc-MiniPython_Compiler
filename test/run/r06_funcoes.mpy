@@ -1,0 +1,37 @@
+def fatorial(n: int) -> int:
+    if n <= 1:
+        return 1
+    return n * fatorial(n - 1)
+
+def fib(n: int) -> int:
+    if n <= 1:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+def aplica_duas_vezes(f: (int) -> int, x: int) -> int:
+    return f(f(x))
+
+def dobro(x: int) -> int:
+    return x * 2
+
+def sem_retorno(x: int) -> None:
+    print("valor: " + str(x))
+
+def externa(n: int) -> int:
+    def interna(k: int) -> int:
+        if k == 0:
+            return 0
+        return k + interna(k - 1)
+    return interna(n)
+
+def main() -> None:
+    print(str(fatorial(20)))
+    print(str(fatorial(25)))
+    print(str(fib(15)))
+    print(str(aplica_duas_vezes(dobro, 5)))
+    g: (int) -> int = dobro
+    print(str(g(21)))
+    sem_retorno(7)
+    print(str(externa(10)))
+
+main()

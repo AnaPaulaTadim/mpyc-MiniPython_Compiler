@@ -2,14 +2,6 @@ class A(Inexistente):
     def f(self) -> int:
         return 1
 
-class B(C):
-    def g(self) -> int:
-        return 2
-
-class C(B):
-    def h(self) -> int:
-        return 3
-
 def main() -> None:
     a: A = A()
     print(str(a.f()))

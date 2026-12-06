@@ -4,8 +4,9 @@
 module Main (main) where
 
 import Control.Exception (evaluate)
+import Data.IORef (modifyIORef, newIORef, readIORef, writeIORef)
 import Data.List (intercalate, isSuffixOf, sort)
-import System.Directory (listDirectory)
+import System.Directory (doesFileExist, listDirectory)
 import System.Exit (exitFailure)
 import System.FilePath ((</>), replaceExtension, takeFileName)
 import System.IO (hFlush, stdout)
@@ -16,6 +17,7 @@ import PEGParser (parseProgramPEG)
 import RDParser (programParserWithFile)
 import RDSyntax (Expr (..), Stmt (..), Type (..))
 import Token (Position (..), Token)
+import Interpreter (runProgram)
 import TypeCheck (typeCheck)
 
 
@@ -29,17 +31,23 @@ main = do
     syntaxFiles <- filesWithExtension "test/invalid/syntax" ".mpy"
 
     semanticFiles <- filesWithExtension "test/invalid/semantic" ".mpy"
+    runFiles <- filesWithExtension "test/run" ".mpy"
+    runtimeFiles <- filesWithExtension "test/invalid/runtime" ".mpy"
 
     validResults <- mapM testValid validFiles
     lexicalResults <- mapM (testInvalid "lexical") lexicalFiles
     syntaxResults <- mapM (testInvalid "syntax") syntaxFiles
-    -- Verificação de tipos: válidos não podem ter erros; inválidos comparam com .err
+    -- Testes do verificador de tipos
     typedResults <- mapM testValidTypes validFiles
     semanticResults <- mapM testSemantic semanticFiles
     unitResults <- mapM testUnit unitCases
+    -- Testes do interpretador
+    runResults <- mapM testRun runFiles
+    runtimeResults <- mapM testRuntimeError runtimeFiles
 
     let results = validResults ++ lexicalResults ++ syntaxResults
             ++ typedResults ++ semanticResults ++ unitResults
+            ++ runResults ++ runtimeResults
         failures = [message | Fail message <- results]
     putStrLn (summary results)
     mapM_ (putStrLn . ("FAIL: " ++)) failures
@@ -140,11 +148,9 @@ filesWithExtension directory extension = do
 
 trimEnd :: String -> String
 trimEnd = reverse . dropWhile (`elem` "\r\n") . reverse
--- ---------------------------------------------------------------------------
 -- Verificação de tipos
--- ---------------------------------------------------------------------------
 
--- Programa válido: deve passar pelo verificador de tipos sem erros
+-- Programa válido não pode ter erro de tipo
 testValidTypes :: FilePath -> IO Result
 testValidTypes path = do
     source <- readFile path
@@ -156,9 +162,7 @@ testValidTypes path = do
             Left errs -> pure (Fail (path ++ ": [typecheck] valid program rejected:\n"
                 ++ intercalate "\n" errs))
 
--- Programa semanticamente inválido: a AST de cada um dos três parsers deve
--- produzir exatamente as mensagens do arquivo .err (arquivo, linha, coluna,
--- mensagem e ordem)
+-- Programa com erro de tipo: compara as mensagens com o .err nos três parsers
 testSemantic :: FilePath -> IO Result
 testSemantic path = do
     source <- readFile path
@@ -186,8 +190,8 @@ semanticOutput file ast = case typeCheck file ast of
     Left errs -> intercalate "\n" errs
     Right () -> "<no semantic errors>"
 
--- break/continue/return fora de contexto já são rejeitados pelos parsers;
--- estes casos verificam diretamente as regras do verificador sobre ASTs
+-- Os parsers já barram break/continue/return fora do lugar,
+-- então testamos essas regras montando a AST na mão
 unitCases :: [(String, [Stmt], String)]
 unitCases =
     [ ( "unit: 'break' outside a loop"
@@ -219,3 +223,93 @@ passLabel label name = do
     putStrLn ("\ESC[32mPASS\ESC[0m [" ++ label ++ "] " ++ name)
     hFlush stdout
     pure Pass
+
+-- Interpretador
+
+-- Gera a AST com os três parsers
+parseAll :: FilePath -> String -> Either String [[Stmt]]
+parseAll file source = do
+    tokens <- lexerFile file source
+    rdAst <- programParserWithFile file tokens
+    pegAst <- parseProgramPEG file tokens
+    lalrAst <- parseMiniPythonFile file source
+    pure [rdAst, pegAst, lalrAst]
+
+-- Roda o programa guardando a saída numa lista
+runCaptured :: FilePath -> [String] -> [Stmt] -> IO ([String], Either String ())
+runCaptured file inputLines ast = do
+    outRef <- newIORef []
+    inRef <- newIORef inputLines
+    let output s = modifyIORef outRef (s :)
+        input = do
+            ls <- readIORef inRef
+            case ls of
+                [] -> pure Nothing
+                (l : rest) -> do
+                    writeIORef inRef rest
+                    pure (Just l)
+    result <- runProgram file output input ast
+    outs <- readIORef outRef
+    pure (reverse outs, result)
+
+-- Lê o arquivo .in, se existir
+readInputFile :: FilePath -> IO [String]
+readInputFile path = do
+    let inPath = replaceExtension path ".in"
+    exists <- doesFileExist inPath
+    if exists then lines <$> readFile inPath else pure []
+
+-- Roda o programa e compara a saída com o .out
+testRun :: FilePath -> IO Result
+testRun path = do
+    source <- readFile path
+    expected <- readFile (replaceExtension path ".out")
+    inputLines <- readInputFile path
+    let file = takeFileName path
+    case parseAll file source of
+        Left err -> pure (Fail (path ++ ": [run] parse failed: " ++ err))
+        Right asts -> do
+            results <- mapM (checkOutput file inputLines expected) asts
+            case [msg | Just msg <- results] of
+                [] -> passLabel "run" path
+                (msg : _) -> pure (Fail (path ++ ": [run] " ++ msg))
+
+-- Devolve Nothing se a saída está certa
+checkOutput :: FilePath -> [String] -> String -> [Stmt] -> IO (Maybe String)
+checkOutput file inputLines expected ast = case typeCheck file ast of
+    Left errs -> pure (Just ("type errors:\n" ++ intercalate "\n" errs))
+    Right () -> do
+        (outs, result) <- runCaptured file inputLines ast
+        let actual = intercalate "\n" outs
+        case result of
+            Left err -> pure (Just ("runtime error: " ++ err))
+            Right ()
+                | actual == trimEnd expected -> pure Nothing
+                | otherwise -> pure (Just ("expected:\n" ++ expected ++ "got:\n" ++ actual))
+
+-- Programa que dá erro de execução: compara com o .err
+testRuntimeError :: FilePath -> IO Result
+testRuntimeError path = do
+    source <- readFile path
+    expected <- readFile (replaceExtension path ".err")
+    inputLines <- readInputFile path
+    let file = takeFileName path
+    case parseAll file source of
+        Left err -> pure (Fail (path ++ ": [runtime] parse failed: " ++ err))
+        Right asts -> do
+            results <- mapM (checkRuntimeError file inputLines expected) asts
+            case [msg | Just msg <- results] of
+                [] -> passLabel "runtime" path
+                (msg : _) -> pure (Fail (path ++ ": [runtime] " ++ msg))
+
+-- Devolve Nothing se deu o erro esperado
+checkRuntimeError :: FilePath -> [String] -> String -> [Stmt] -> IO (Maybe String)
+checkRuntimeError file inputLines expected ast = case typeCheck file ast of
+    Left errs -> pure (Just ("type errors:\n" ++ intercalate "\n" errs))
+    Right () -> do
+        (_, result) <- runCaptured file inputLines ast
+        case result of
+            Left err
+                | err == trimEnd expected -> pure Nothing
+                | otherwise -> pure (Just ("expected:\n" ++ expected ++ "got:\n" ++ err))
+            Right () -> pure (Just "program finished without a runtime error")
