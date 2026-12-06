@@ -1,7 +1,4 @@
 -- Verificador de tipos da MiniPython
--- Segue o padrão do capítulo 16: cada regra de tipagem vira uma equação de
--- tcExp ou tcStmt, as premissas viram chamadas recursivas e os erros são
--- lançados com throwError
 module TypeCheck
     ( typeCheck
     , typeCheckErrors
@@ -24,20 +21,18 @@ import RDSyntax
 import Token (Position (..))
 import TypeEnv
 
--- Mônada (igual à TImp da apostila):
---   ReaderT: ambientes que não mudam (classes, funções, tipo de retorno)
---   StateT:  contexto de variáveis e lista de erros
---   ExceptT: erro que interrompe a verificação do comando atual
+-- ReaderT guarda o que não muda (classes, funções, tipo de retorno),
+-- StateT guarda as variáveis e os erros, ExceptT para quando dá erro
 
 data TcEnv = TcEnv
-    { classEnv   :: ClassEnv                 -- Delta
-    , funcEnv    :: Map String FunSig        -- Phi
-    , returnType :: Maybe Ty                 -- rho_ret (Nothing = fora de função)
+    { classEnv   :: ClassEnv                 -- classes do programa
+    , funcEnv    :: Map String FunSig        -- funções do programa
+    , returnType :: Maybe Ty                 -- tipo de retorno da função atual (Nothing = fora de função)
     , inLoop     :: Bool                     -- dentro de while ou for
     }
 
 data TcState = TcState
-    { varCtx   :: VarCtx                     -- Gamma
+    { varCtx   :: VarCtx                     -- variáveis
     , tcErrors :: [TcError]                  -- erros encontrados até agora
     }
 
@@ -63,15 +58,15 @@ typeCheckErrors prog = case runTcM (tcProgram prog) of
   where
     posKey err = (line (errorPosition err), column (errorPosition err))
 
--- Monta Delta e Phi antes de verificar (permite recursão e referência mútua)
--- e depois verifica o programa em ordem
+-- Primeiro guarda todas as classes e funções (assim uma função pode chamar
+-- outra que vem depois) e depois verifica o programa
 tcProgram :: [Stmt] -> TcM ()
 tcProgram prog = do
-    delta <- buildClassEnv prog                 -- constroi Delta
-    local (\env -> env { classEnv = delta }) $ do
+    classes <- buildClassEnv prog                 -- classes
+    local (\env -> env { classEnv = classes }) $ do
         checkClasses
-        phi <- buildFuncEnv prog                -- constroi Phi
-        local (\env -> env { funcEnv = phi }) $
+        funcs <- buildFuncEnv prog                -- funções
+        local (\env -> env { funcEnv = funcs }) $
             mapM_ tcTopLevel prog
 
 tcTopLevel :: Stmt -> TcM ()
@@ -88,8 +83,7 @@ typeError pos msg = throwError (TcError pos msg)
 reportError :: Position -> String -> TcM ()
 reportError pos msg = modify (\st -> st { tcErrors = TcError pos msg : tcErrors st })
 
--- Se m der erro, guarda o erro e devolve o valor padrão (assim dá para
--- continuar verificando o resto do programa)
+-- Se der erro, guarda o erro e continua (para mostrar todos os erros no final)
 recover :: a -> TcM a -> TcM a
 recover def m = m `catchError` \err -> do
     modify (\st -> st { tcErrors = err : tcErrors st })
@@ -112,7 +106,7 @@ plural n word = show n ++ " " ++ word ++ (if n == 1 then "" else "s")
 
 -- Contexto de variáveis
 
--- Igual ao withLocalCtx do TWhile: salva o contexto, executa e restaura
+-- Executa com um escopo novo e depois volta o contexto de antes
 withLocalCtx :: TcM a -> TcM a
 withLocalCtx m = do
     st <- get
@@ -122,7 +116,7 @@ withLocalCtx m = do
     modify (\st' -> st' { varCtx = saved })    -- volta o contexto
     pure r
 
--- Gamma[x -> T]; não deixa declarar duas vezes no mesmo escopo (regra 7)
+-- Adiciona a variável no escopo atual (não pode repetir o nome no mesmo escopo)
 addNewVar :: Position -> String -> Ty -> TcM ()
 addNewVar pos v t = do
     ctx <- gets varCtx
@@ -130,15 +124,15 @@ addNewVar pos v t = do
         then reportError pos ("duplicate declaration of '" ++ v ++ "' in the same scope")
         else modify (\st -> st { varCtx = declareCtx v t (varCtx st) })
 
--- (T-Var): procura a variável; se não achar, pode ser uma função de Phi (regra 1)
+-- Procura a variável; se não achar, pode ser o nome de uma função
 lookupVar :: Position -> String -> TcM Ty
 lookupVar pos v = do
     ctx <- gets varCtx
     case lookupCtx v ctx of
         Just t -> pure t
         Nothing -> do
-            phi <- asks funcEnv
-            case Map.lookup v phi of
+            funcs <- asks funcEnv
+            case Map.lookup v funcs of
                 Just sig -> pure (TyFun (sigParams sig) (sigReturn sig))
                 Nothing -> typeError pos ("undeclared variable: '" ++ v ++ "'")
 
@@ -179,7 +173,7 @@ returnAnnotation pos (Just t) = annotationType pos t
 -- Compatibilidade de tipos
 
 -- O valor de tipo t1 pode ser usado onde se espera t2?
--- Iguais, ou t1 é subclasse de t2 (regra 9: D <: C)
+-- Pode se forem iguais ou se t1 for subclasse de t2
 compatible :: Ty -> Ty -> TcM Bool
 compatible TyError _ = pure True
 compatible _ TyError = pure True
@@ -192,35 +186,35 @@ compatible t1 t2 = pure (t1 == t2)
 -- Expressões
 
 tcExp :: Expr -> TcM Ty
-tcExp (EInt _ _) = pure TyInt                                  -- (T-Int)
-tcExp (EFloat _ _) = pure TyFloat                              -- (T-Float)
-tcExp (EBool _ _) = pure TyBool                                -- (T-Bool)
-tcExp (EString _ _) = pure TyStr                               -- (T-Str)
-tcExp (ENone _) = pure TyNone                                  -- (T-None)
-tcExp (EVar pos v) = lookupVar pos v                           -- (T-Var)
-tcExp (EBinOp pos op e1 e2) = do                               -- (T-ArithOp) / (T-CmpOp) / (T-LogicOp)
+tcExp (EInt _ _) = pure TyInt
+tcExp (EFloat _ _) = pure TyFloat
+tcExp (EBool _ _) = pure TyBool
+tcExp (EString _ _) = pure TyStr
+tcExp (ENone _) = pure TyNone
+tcExp (EVar pos v) = lookupVar pos v
+tcExp (EBinOp pos op e1 e2) = do
     ty1 <- tcExp e1
     ty2 <- tcExp e2
     tcBinOp pos (opSymbol op) op ty1 ty2
-tcExp (EUnaryOp pos Not e) = do                                -- (T-Not)
+tcExp (EUnaryOp pos Not e) = do
     ty <- tcExp e
     unless (ty == TyBool || ty == TyError) $
         typeError pos ("operator 'not' requires an operand of type 'bool', got " ++ quote ty)
     pure TyBool
-tcExp (EUnaryOp pos op e) = do                                 -- (T-Neg) / (T-Pos)
+tcExp (EUnaryOp pos op e) = do
     ty <- tcExp e
     let sym = if op == Neg then "-" else "+"
     unless (ty `elem` [TyInt, TyFloat, TyError]) $
         typeError pos ("unary operator '" ++ sym ++ "' requires an operand of type 'int' or 'float', got " ++ quote ty)
     pure ty
-tcExp (EConditional _ e1 cond e2) = do                         -- (T-Cond): e1 if cond else e2
+tcExp (EConditional _ e1 cond e2) = do                         -- e1 if cond else e2
     _ <- tcExp cond
     ty1 <- tcExp e1
     _ <- tcExp e2
     pure ty1
-tcExp (ELambda pos params body) = tcLambda pos params body Nothing   -- (T-Lambda)
-tcExp (ECall pos callee args) = tcCall pos callee args               -- (T-CallExpr)
-tcExp (EIndex pos xs i) = do                                   -- (T-Index)
+tcExp (ELambda pos params body) = tcLambda pos params body Nothing
+tcExp (ECall pos callee args) = tcCall pos callee args
+tcExp (EIndex pos xs i) = do
     txs <- tcExp xs
     ti <- tcExp i
     unless (ti == TyInt || ti == TyError) $
@@ -230,16 +224,16 @@ tcExp (EIndex pos xs i) = do                                   -- (T-Index)
         TyStr -> pure TyStr
         TyError -> pure TyError
         _ -> typeError pos ("type " ++ quote txs ++ " is not indexable")
-tcExp (EAttribute pos e f) = do                                -- (T-Field)
+tcExp (EAttribute pos e f) = do
     t <- tcExp e
     cenv <- asks classEnv
     case t of
-        TyClass c -> case lookupField cenv c f of             -- Delta(C)(f), regra 8
+        TyClass c -> case lookupField cenv c f of             -- procura o campo
             Just ft -> pure ft
             Nothing -> typeError pos ("class '" ++ c ++ "' has no field '" ++ f ++ "'")
         TyError -> pure TyError
         _ -> typeError pos ("attribute access on non-object type " ++ quote t)
-tcExp (EList pos es) = tcList pos es Nothing                   -- (T-List)
+tcExp (EList pos es) = tcList pos es Nothing
 
 -- Verifica a expressão sabendo o tipo esperado. Só faz diferença para
 -- lambdas (tipo dos parâmetros) e para a lista vazia []
@@ -248,7 +242,7 @@ tcExpWith expected (ELambda pos params body) = tcLambda pos params body (Just ex
 tcExpWith expected (EList pos es) = tcList pos es (Just expected)
 tcExpWith _ e = tcExp e
 
--- (T-Lambda): os tipos dos parâmetros vêm do tipo esperado
+-- Lambda: os tipos dos parâmetros vêm do tipo esperado
 tcLambda :: Position -> [String] -> Expr -> Maybe Ty -> TcM Ty
 tcLambda pos params body expected = case expected of
     Just (TyFun ps r)
@@ -267,7 +261,7 @@ lambdaBody params ps check = withLocalCtx $ do
         modify (\st -> st { varCtx = declareCtx v t (varCtx st) })
     check
 
--- (T-List): todos os elementos do mesmo tipo
+-- Lista: todos os elementos do mesmo tipo
 tcList :: Position -> [Expr] -> Maybe Ty -> TcM Ty
 tcList _ es (Just (TyList t)) = do
     forM_ es $ \e -> do
@@ -286,7 +280,7 @@ tcList _ (e : rest) _ = do
             typeError (exprPosition x) ("list elements must have the same type: expected " ++ quote t ++ ", got " ++ quote tx)
     pure (TyList t)
 
--- Operadores (regra 2)
+-- Operadores
 
 opSymbol :: BinOp -> String
 opSymbol op = case op of
@@ -357,7 +351,7 @@ tcBinOp pos sym op ty1 ty2
         | op == Div = TyFloat
         | otherwise = t
 
--- Chamadas (regra 3)
+-- Chamadas
 
 builtinNames :: [String]
 builtinNames = ["print", "input", "int", "float", "str", "bool", "len", "range", "append"]
@@ -366,12 +360,12 @@ tcCall :: Position -> Expr -> [Expr] -> TcM Ty
 tcCall pos callee args = case callee of
     EVar vpos name -> do
         ctx <- gets varCtx
-        phi <- asks funcEnv
+        funcs <- asks funcEnv
         cenv <- asks classEnv
         case lookupCtx name ctx of
             Just t -> callValue pos ("function '" ++ name ++ "'") t args   -- variável que guarda função
-            Nothing -> case Map.lookup name phi of
-                Just sig -> callFunction pos name sig args                -- função de Phi
+            Nothing -> case Map.lookup name funcs of
+                Just sig -> callFunction pos name sig args                -- função do programa
                 Nothing
                     | name `elem` builtinNames -> tcBuiltin pos name args
                     | classExists cenv name -> tcConstructor pos name args
@@ -390,8 +384,8 @@ tcCall pos callee args = case callee of
         t <- tcExp callee
         callValue pos "function" t args
 
--- Chamada de uma função de Phi. Se a assinatura tem variáveis de tipo, a
--- função é polimórfica e cada chamada descobre o valor delas
+-- Chamada de função. Se tiver variável de tipo (a, b...), descobre o valor
+-- delas pelos argumentos
 callFunction :: Position -> String -> FunSig -> [Expr] -> TcM Ty
 callFunction pos name sig args
     | null (typeVars (TyFun (sigParams sig) (sigReturn sig))) = do
@@ -412,8 +406,7 @@ callValue pos desc t args = case t of
     TyError -> pure TyError
     _ -> typeError pos (desc ++ " is not a function (type " ++ quote t ++ ")")
 
--- (T-CallExpr): número de argumentos e tipo de cada um.
--- As lambdas são verificadas no fim, depois dos outros argumentos.
+-- Confere a quantidade e o tipo dos argumentos (lambdas por último)
 checkArgs :: Position -> String -> [Ty] -> [Expr] -> TcM ()
 checkArgs pos desc paramTys args = do
     checkArity pos desc paramTys args
@@ -531,7 +524,7 @@ tcConstructor pos c args = do
     checkArgs pos ("constructor of class '" ++ c ++ "'") ps args
     pure (TyClass c)
 
--- obj.m(args): o método precisa existir na classe ou num ancestral (regra 8)
+-- obj.m(args): o método tem que existir na classe ou numa classe pai
 tcMethodCall :: Position -> Expr -> String -> [Expr] -> TcM Ty
 tcMethodCall pos obj m args = do
     t <- tcExp obj
@@ -565,12 +558,12 @@ tcQualifiedCall pos c m args = do
 tcStmtSafe :: Stmt -> TcM ()
 tcStmtSafe s = recover () (tcStmt s)
 
--- Igual ao tcBlock do TWhile: o bloco tem escopo próprio
+-- Bloco com escopo próprio
 tcBlock :: [Stmt] -> TcM ()
 tcBlock ss = withLocalCtx (mapM_ tcStmtSafe ss)
 
 tcStmt :: Stmt -> TcM ()
-tcStmt (SAnnAssign pos v ann e) = do                           -- (T-Decl): x: T = e
+tcStmt (SAnnAssign pos v ann e) = do                           -- x: T = e
     t <- recover TyError (annotationType pos ann)
     recover () $ do
         t' <- tcExpWith t e
@@ -580,14 +573,14 @@ tcStmt (SAnnAssign pos v ann e) = do                           -- (T-Decl): x: T
 tcStmt (SAssign _ (EVar tpos v) e) = do
     ctx <- gets varCtx
     case lookupCtx v ctx of
-        Just t -> do                                           -- (T-Assign): x = e
+        Just t -> do                                           -- x = e
             t' <- tcExpWith t e
             ok <- compatible t' t
             unless ok $ typeError tpos (mismatchMsg ("assignment to '" ++ v ++ "'") t t')
         Nothing -> do                                          -- declaração sem anotação: o tipo vem de e
             t' <- recover TyError (tcExp e)
             addNewVar tpos v t'
-tcStmt (SAssign _ (EIndex _ xs i) e) = do                      -- (T-IndexAssign): xs[i] = e
+tcStmt (SAssign _ (EIndex _ xs i) e) = do                      -- xs[i] = e
     txs <- tcExp xs
     ti <- tcExp i
     unless (ti == TyInt || ti == TyError) $
@@ -599,11 +592,11 @@ tcStmt (SAssign _ (EIndex _ xs i) e) = do                      -- (T-IndexAssign
             unless ok $ typeError (exprPosition xs) (mismatchMsg "assignment to list element" t t')
         TyError -> pure ()
         _ -> typeError (exprPosition xs) ("type " ++ quote txs ++ " is not indexable")
-tcStmt (SAssign _ (EAttribute _ obj f) e) = do                 -- (T-FieldAssign): obj.f = e
+tcStmt (SAssign _ (EAttribute _ obj f) e) = do                 -- obj.f = e
     t <- tcExp obj
     cenv <- asks classEnv
     case t of
-        TyClass c -> case lookupField cenv c f of              -- Delta(C)(f), regra 8
+        TyClass c -> case lookupField cenv c f of              -- procura o campo
             Nothing -> typeError (exprPosition obj) ("class '" ++ c ++ "' has no field '" ++ f ++ "'")
             Just ft -> do
                 t' <- tcExpWith ft e
@@ -612,29 +605,29 @@ tcStmt (SAssign _ (EAttribute _ obj f) e) = do                 -- (T-FieldAssign
         TyError -> pure ()
         _ -> typeError (exprPosition obj) ("attribute access on non-object type " ++ quote t)
 tcStmt (SAssign _ target _) = typeError (exprPosition target) "invalid assignment target"
-tcStmt (SAugAssign pos target op e) = do                       -- (T-AugAssign): x op= e
+tcStmt (SAugAssign pos target op e) = do                       -- x += e, x -= e, ...
     t <- tcExp target
     t' <- tcExp e
     _ <- tcBinOp pos (opSymbol op) (augBase op) t t'
     pure ()
-tcStmt (SExpr _ e) = do                                        -- (T-ExprStmt)
+tcStmt (SExpr _ e) = do
     _ <- tcExp e
     pure ()
-tcStmt (SPass _) = pure ()                                     -- (T-Pass)
-tcStmt (SBreak pos) = do                                       -- (T-Break), regra 6
+tcStmt (SPass _) = pure ()
+tcStmt (SBreak pos) = do                                       -- break só dentro de laço
     loop <- asks inLoop
     unless loop $ typeError pos "'break' outside a loop"
-tcStmt (SContinue pos) = do                                    -- (T-Continue), regra 6
+tcStmt (SContinue pos) = do                                    -- continue só dentro de laço
     loop <- asks inLoop
     unless loop $ typeError pos "'continue' outside a loop"
-tcStmt (SReturn pos Nothing) = do                              -- (T-RetVoid)
+tcStmt (SReturn pos Nothing) = do                              -- return sem valor
     mrt <- asks returnType
     case mrt of
         Nothing -> typeError pos "'return' outside a function"
         Just TyNone -> pure ()
         Just TyError -> pure ()
         Just t -> typeError pos ("'return' with no value in function returning " ++ quote t)
-tcStmt (SReturn pos (Just e)) = do                             -- (T-RetVal), regra 4
+tcStmt (SReturn pos (Just e)) = do                             -- return com valor
     mrt <- asks returnType
     case mrt of
         Nothing -> typeError pos "'return' outside a function"
@@ -642,7 +635,7 @@ tcStmt (SReturn pos (Just e)) = do                             -- (T-RetVal), re
             t' <- tcExpWith t e
             ok <- compatible t' t
             unless ok $ typeError pos ("return type mismatch: expected " ++ quote t ++ ", got " ++ quote t')
-tcStmt (SIf _ cond b1 elifs mb2) = do                          -- (T-If)
+tcStmt (SIf _ cond b1 elifs mb2) = do
     _ <- recover TyError (tcExp cond)
     tcBlock b1
     forM_ elifs $ \(c, b) -> do
@@ -651,10 +644,10 @@ tcStmt (SIf _ cond b1 elifs mb2) = do                          -- (T-If)
     case mb2 of
         Just b2 -> tcBlock b2
         Nothing -> pure ()
-tcStmt (SWhile _ cond body) = do                               -- (T-While)
+tcStmt (SWhile _ cond body) = do
     _ <- recover TyError (tcExp cond)
     local (\env -> env { inLoop = True }) (tcBlock body)
-tcStmt (SFor pos v e body) = do                                -- (T-For)
+tcStmt (SFor pos v e body) = do
     t <- recover TyError (tcExp e)
     let elemTy = case t of
             TyList el -> el
@@ -672,33 +665,32 @@ tcStmt (SClass _ _ _ _) = pure ()
 
 -- Funções
 
--- Phi: assinaturas de todas as funções de nível superior
+-- Guarda a assinatura de todas as funções do programa
 buildFuncEnv :: [Stmt] -> TcM (Map String FunSig)
 buildFuncEnv prog = foldM addSig Map.empty prog
   where
-    addSig phi (SFunction pos name params mret _) = do
+    addSig funcs (SFunction pos name params mret _) = do
         cenv <- asks classEnv
-        if Map.member name phi || classExists cenv name
+        if Map.member name funcs || classExists cenv name
             then do
                 reportError pos ("duplicate declaration of '" ++ name ++ "' in the same scope")
-                pure phi
+                pure funcs
             else do
                 ps <- mapM (recover TyError . paramType) params
                 rt <- recover TyError (returnAnnotation pos mret)
-                pure (Map.insert name (FunSig ps rt pos) phi)
-    addSig phi _ = pure phi
+                pure (Map.insert name (FunSig ps rt pos) funcs)
+    addSig funcs _ = pure funcs
 
--- (T-FuncDecl) para função de nível superior
+-- Verifica uma função do programa
 tcFuncDecl :: Position -> String -> [Param] -> [Stmt] -> TcM ()
 tcFuncDecl pos name params body = do
-    phi <- asks funcEnv
-    case Map.lookup name phi of
+    funcs <- asks funcEnv
+    case Map.lookup name funcs of
         Just sig | sigPos sig == pos ->
             checkFunctionBody pos ("function '" ++ name ++ "'") (zip params (sigParams sig)) (sigReturn sig) body []
         _ -> pure ()                               -- def repetido (o erro já foi dado)
 
--- Verifica o corpo com um contexto novo que só tem os parâmetros (como o
--- tcFuncDecl da apostila), e com returnType = tipo de retorno
+-- Verifica o corpo da função só com os parâmetros no contexto
 checkFunctionBody :: Position -> String -> [(Param, Ty)] -> Ty -> [Stmt] -> [(String, Ty)] -> TcM ()
 checkFunctionBody pos what binds rt body extra = do
     saved <- gets varCtx
@@ -707,7 +699,7 @@ checkFunctionBody pos what binds rt body extra = do
     local (\env -> env { returnType = Just rt, inLoop = False }) $
         mapM_ tcStmtSafe body
     modify (\st -> st { varCtx = saved })
-    -- regra 5: função que não é None precisa de return em todos os caminhos
+    -- se não for None, precisa de return em todos os caminhos
     unless (rt == TyNone || rt == TyError || alwaysReturns body) $
         reportError pos (what ++ " must return a value of type " ++ quote rt ++ " on all paths")
 
@@ -722,7 +714,7 @@ alwaysReturns (_ : rest) = alwaysReturns rest
 
 -- Classes
 
--- Delta: classe pai, campos e métodos de cada classe
+-- Guarda a classe pai, os campos e os métodos de cada classe
 buildClassEnv :: [Stmt] -> TcM ClassEnv
 buildClassEnv prog = do
     let decls = [(pos, name, parent, members) | SClass pos name parent members <- prog]
@@ -758,7 +750,7 @@ checkClasses = do
                     reportError (classPos info) ("undefined parent class '" ++ p ++ "' of class '" ++ name ++ "'")
                 | otherwise -> checkOverrides name info
 
--- Regra 10: método sobrescrito precisa ter os mesmos tipos (o __init__ pode mudar)
+-- Método sobrescrito tem que ter os mesmos tipos (menos o __init__)
 checkOverrides :: String -> ClassInfo -> TcM ()
 checkOverrides name info = do
     cenv <- asks classEnv

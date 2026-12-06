@@ -1,4 +1,4 @@
--- Ambiente de classes (Delta): classe pai, campos e métodos de cada classe
+-- Informações das classes: classe pai, campos e métodos
 module ClassEnv
     ( ClassInfo (..)
     , MethodInfo (..)
