@@ -1,5 +1,4 @@
--- Ambiente de classes (Δ): classe pai, campos tipados, métodos e consultas
--- sobre a hierarquia (herança, subtipagem e override)
+-- Ambiente de classes (Delta): classe pai, campos e métodos de cada classe
 module ClassEnv
     ( ClassInfo (..)
     , MethodInfo (..)
@@ -7,7 +6,6 @@ module ClassEnv
     , classExists
     , ancestors
     , isSubclass
-    , inheritanceCycle
     , lookupField
     , lookupMethod
     , overriddenMethod
@@ -20,30 +18,29 @@ import qualified Data.Map as Map
 import Token (Position)
 import TypeEnv (Ty (..))
 
--- Assinatura de um método, sem o parâmetro self
+-- Assinatura do método (sem o self)
 data MethodInfo = MethodInfo
     { methodParams :: [Ty]
     , methodReturn :: Ty
     , methodPos    :: Position
-    , methodOwner  :: String     -- classe em que o método foi declarado
+    , methodOwner  :: String     -- classe onde o método foi declarado
     } deriving (Show)
 
 data ClassInfo = ClassInfo
     { parentClass :: Maybe String
     , fields      :: Map String Ty
-    , fieldOrder  :: [String]    -- campos próprios, na ordem de declaração
+    , fieldOrder  :: [String]    -- campos da própria classe, em ordem
     , methods     :: Map String MethodInfo
     , classPos    :: Position
     } deriving (Show)
 
--- Δ : Nome ⇀ ClassInfo
+-- nome da classe -> informações
 type ClassEnv = Map String ClassInfo
 
 classExists :: ClassEnv -> String -> Bool
 classExists env c = Map.member c env
 
--- A própria classe seguida de seus ancestrais. A lista de visitados
--- impede laço infinito quando há ciclo de herança.
+-- A classe e todos os pais dela (seen evita laço infinito se tiver ciclo)
 ancestors :: ClassEnv -> String -> [String]
 ancestors env = go []
   where
@@ -53,32 +50,21 @@ ancestors env = go []
             Nothing -> []
             Just info -> c : maybe [] (go (c : seen)) (parentClass info)
 
--- D <: C (reflexiva e transitiva)
+-- D é subclasse de C? (D <: C)
 isSubclass :: ClassEnv -> String -> String -> Bool
 isSubclass env d c = c `elem` ancestors env d
 
--- Verdadeiro se, seguindo as classes pai a partir de c, voltamos a c
-inheritanceCycle :: ClassEnv -> String -> Bool
-inheritanceCycle env c = go [] c
-  where
-    go seen x = case Map.lookup x env >>= parentClass of
-        Nothing -> False
-        Just p
-            | p == c -> True
-            | p `elem` seen -> False
-            | otherwise -> go (p : seen) p
-
--- Δ(C)(f): procura o campo na classe e depois nos ancestrais
+-- Procura o campo na classe e depois nos pais
 lookupField :: ClassEnv -> String -> String -> Maybe Ty
 lookupField env c f =
     firstJust [Map.lookup f (fields info) | a <- ancestors env c, Just info <- [Map.lookup a env]]
 
--- Procura o método na classe e depois nos ancestrais
+-- Procura o método na classe e depois nos pais
 lookupMethod :: ClassEnv -> String -> String -> Maybe MethodInfo
 lookupMethod env c m =
     firstJust [Map.lookup m (methods info) | a <- ancestors env c, Just info <- [Map.lookup a env]]
 
--- Método de um ancestral (estrito) que é sobrescrito por m em c
+-- Método do pai que o método m de c está sobrescrevendo
 overriddenMethod :: ClassEnv -> String -> String -> Maybe MethodInfo
 overriddenMethod env c m = do
     info <- Map.lookup c env

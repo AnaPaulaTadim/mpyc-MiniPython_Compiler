@@ -1,7 +1,2 @@
 dist-newstyle/
-src/lexer_Alex/Lexer.hsdist-newstyle/
-.stack-work/
-*.o
-*.hi
-*.dyn_o
-*.dyn_hi
+src/lexer_Alex/Lexer.hs

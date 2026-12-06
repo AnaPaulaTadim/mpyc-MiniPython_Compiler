@@ -25,12 +25,17 @@ library
                         TypeEnv
                         ClassEnv
                         TypeCheck
+                        Value
+                        Env
+                        Builtins
+                        Interpreter
     hs-source-dirs:     src/lexer_Alex
                         src
                         src/parsers/mega-parsec
                         src/parsers/peg
                         src/parsers/happy
                         src/frontend/TypeCheck
+                        src/interpreter
     build-depends:      base >=4.18 && <5,
                         array,
                         containers,

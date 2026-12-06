@@ -5,13 +5,14 @@ import Data.List (isPrefixOf)
 import Data.Tree (drawTree)
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
-import System.IO (hPutStrLn, stderr)
+import System.IO (hFlush, hPutStrLn, isEOF, stderr, stdout)
 
 import AST (Program, toTree)
 import LALR (parseMiniPythonFile)
 import Lexer (lexerFile, showToken)
 import PEGParser (parseProgramPEG)
 import RDParser (programParserWithFile)
+import Interpreter (runProgram)
 import TypeCheck (typeCheck)
 
 helpText :: String
@@ -27,6 +28,7 @@ helpText = unlines
   , "  --check-rd     Parser RD seguido da verificacao de tipos"
   , "  --check-peg    Parser PEG seguido da verificacao de tipos"
   , "  --check-lalr   Parser LALR seguido da verificacao de tipos"
+  , "  --run          Verifica os tipos e interpreta o programa"
   , "  --help         Exibe esta ajuda"
   ]
 
@@ -64,7 +66,7 @@ runParseLalr path = do
     Left err   -> hPutStrLn stderr err >> exitFailure
     Right prog -> putStrLn (drawTree (toTree prog))
 
--- Parser escolhido na linha de comando; todos produzem a mesma AST
+-- Qual parser usar (os três geram a mesma AST)
 data ParserKind = UseRd | UsePeg | UseLalr
 
 parseWith :: ParserKind -> FilePath -> String -> Either String Program
@@ -72,8 +74,7 @@ parseWith UseLalr path src = parseMiniPythonFile path src
 parseWith UsePeg path src = lexerFile path src >>= parseProgramPEG path
 parseWith UseRd path src = lexerFile path src >>= programParserWithFile path
 
--- Lexer -> parser -> AST -> verificador de tipos. Os erros semânticos vão
--- para o stderr e a execução termina com código de saída diferente de zero.
+-- Roda o parser escolhido e o verificador de tipos; os erros vão para o stderr
 runCheck :: ParserKind -> FilePath -> IO ()
 runCheck kind path = do
   src <- readFile path
@@ -82,6 +83,25 @@ runCheck kind path = do
     Right prog -> case typeCheck path prog of
       Left errs -> mapM_ (hPutStrLn stderr) errs >> exitFailure
       Right () -> pure ()
+
+-- Roda o parser RD, verifica os tipos e, se não tiver erro, interpreta o programa
+runRun :: FilePath -> IO ()
+runRun path = do
+  src <- readFile path
+  case parseWith UseRd path src of
+    Left err -> hPutStrLn stderr err >> exitFailure
+    Right prog -> case typeCheck path prog of
+      Left errs -> mapM_ (hPutStrLn stderr) errs >> exitFailure
+      Right () -> do
+        result <- runProgram path printLine readLine prog
+        case result of
+          Left err -> hPutStrLn stderr err >> exitFailure
+          Right () -> pure ()
+  where
+    printLine s = putStrLn s >> hFlush stdout
+    readLine = do
+      eof <- isEOF
+      if eof then pure Nothing else Just <$> getLine
 
 main :: IO ()
 main = do
@@ -96,5 +116,6 @@ main = do
     ["--check-rd", f]   -> runCheck UseRd f
     ["--check-peg", f]  -> runCheck UsePeg f
     ["--check-lalr", f] -> runCheck UseLalr f
+    ["--run", f]        -> runRun f
     [f] | not ("--" `isPrefixOf` f) -> runParseRd f
     _ -> hPutStrLn stderr helpText >> exitFailure
